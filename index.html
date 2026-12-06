@@ -62,6 +62,11 @@ article .gallerybox{margin:0;text-align:center;font-size:13px;color:var(--muted)
 article .gallerybox>div,article .gallerybox .thumb{width:auto!important;height:auto!important}
 article pre{overflow-x:auto;background:var(--surface);padding:10px;border-radius:8px;font-size:13px}
 article table{width:auto}
+.scroll{-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:8px}
+.scroll table{width:max-content;min-width:100%;margin:0}
+article td,article th{overflow-wrap:normal;word-break:normal;hyphens:none;min-width:3.5em;max-width:18em}
+article th{white-space:nowrap}
+article td img,article th img{width:auto;max-width:56px;max-height:56px}
 article .infobox{width:100%}
 article .infobox td,article .infobox th{padding:7px 9px}
 article img:not([data-icon]){cursor:zoom-in}
@@ -205,6 +210,9 @@ async function showPage(title){
       if(s.startsWith('//')) s='https:'+s; else if(s.startsWith('/')) s=BASE+s;
       i.src=s; i.removeAttribute('srcset'); i.loading='lazy';
       if(+i.getAttribute('width')<60) i.dataset.icon='1';
+      const ds=i.getAttribute('data-src');
+      if(ds&&(!s||s.startsWith('data:'))) i.src=ds.startsWith('/')?BASE+ds:ds;
+      if(i.closest('table')){i.removeAttribute('width');i.removeAttribute('height')}
     });
     doc.querySelectorAll('a').forEach(a=>{
       const h=a.getAttribute('href')||'';
