@@ -18,6 +18,8 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 var(--sans);padding-bottom:env(safe-area-inset-bottom)}
 header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
 .bar{display:flex;gap:8px;align-items:center;max-width:760px;margin:0 auto}
+.opt{display:flex;gap:8px;align-items:center;max-width:760px;margin:8px auto 0;font-size:13px;color:var(--muted)}
+.opt input{accent-color:var(--ember);width:16px;height:16px}
 .brand{font:700 18px var(--serif);color:var(--ember);background:none;border:0;padding:6px 4px;cursor:pointer}
 #q{flex:1;min-width:0;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 #q:focus{outline:2px solid var(--ember);outline-offset:1px}
@@ -53,7 +55,9 @@ article ul,article ol{padding-left:22px}
 <header><div class="bar">
   <button class="brand" id="home" aria-label="Inicio">Dragonwilds</button>
   <input id="q" type="search" placeholder="Buscar en la wiki" autocomplete="off" autocapitalize="off" enterkeyhint="search" aria-label="Buscar">
-</div></header>
+</div>
+  <label class="opt"><input type="checkbox" id="es"> Buscar en español (traduce tu búsqueda al inglés)</label>
+</header>
 <main id="view"></main>
 <script>
 const BASE='https://dragonwilds.runescape.wiki';
@@ -96,6 +100,23 @@ function itemHTML(title,thumb){
   const img=thumb?`<img src="${esc(thumb)}" alt="" loading="lazy">`:'<div class="ph"></div>';
   return `<li><button class="item" data-page="${esc(title)}">${img}<span>${esc(title)}</span></button></li>`;
 }
+const tcache=new Map();
+async function toEnglish(t){
+  const k=t.toLowerCase();
+  if(tcache.has(k)) return tcache.get(k);
+  let out=t;
+  try{
+    const r=await fetch('https://api.mymemory.translated.net/get?langpair=es|en&q='+encodeURIComponent(t));
+    const j=await r.json();
+    const x=(j.responseData?.translatedText||'').trim();
+    if(x&&!/MYMEMORY|INVALID|QUERY LENGTH/i.test(x)) out=x;
+  }catch{}
+  tcache.set(k,out);
+  return out;
+}
+const esBox=$('#es');
+esBox.checked=store.get('es',true);
+esBox.addEventListener('change',()=>{store.set('es',esBox.checked);q.dispatchEvent(new Event('input'))});
 let timer, seq=0;
 q.addEventListener('input',()=>{
   clearTimeout(timer);
@@ -105,15 +126,25 @@ q.addEventListener('input',()=>{
     const my=++seq;
     view.innerHTML='<p class="msg">Buscando…</p>';
     try{
-      const res=await search(text);
+      const terms=[text];
+      let note='';
+      if(esBox.checked){
+        const en=await toEnglish(text);
+        if(my!==seq) return;
+        if(en.toLowerCase()!==text.toLowerCase()){terms.unshift(en);note=`<p class="msg">Buscando también “${esc(en)}”</p>`}
+      }
+      const lists=await Promise.all(terms.map(t=>search(t).catch(()=>[])));
       if(my!==seq) return;
-      view.innerHTML=res.length
+      const seen=new Map();
+      lists.flat().forEach(p=>{if(!seen.has(p.title))seen.set(p.title,p)});
+      const res=[...seen.values()];
+      view.innerHTML=note+(res.length
         ?`<ul class="list">${res.map(p=>itemHTML(p.title,p.thumbnail?.source)).join('')}</ul>`
-        :'<p class="msg">Sin resultados. Prueba con otra palabra (la wiki está en inglés).</p>';
+        :'<p class="msg">Sin resultados. Prueba con otra palabra.</p>');
     }catch(e){
       if(my===seq) view.innerHTML='<p class="msg err">No se pudo buscar. Revisa tu conexión.</p>';
     }
-  },250);
+  },350);
 });
 q.addEventListener('keydown',e=>{if(e.key==='Enter')q.blur()});
 
@@ -122,7 +153,7 @@ function showHome(){
   document.title='Dragonwilds Wiki';
   const block=(t,arr)=>arr.length?`<h2 class="sec">${t}</h2><ul class="list">${arr.map(x=>itemHTML(x)).join('')}</ul>`:'';
   view.innerHTML=block('Favoritos',favs)+block('Recientes',recents)
-    ||'<p class="msg">Escribe arriba para buscar objetos, monstruos, misiones o habilidades.</p>';
+    ||'<p class="msg">Escribe arriba para buscar objetos, monstruos, misiones o habilidades, en español o en inglés.</p>';
 }
 $('#home').onclick=()=>{q.value='';location.hash='';showHome();scrollTo(0,0)};
 
@@ -154,6 +185,7 @@ async function showPage(title){
     const isFav=favs.includes(real);
     view.innerHTML=`<div class="top"><h1>${esc(real)}</h1><div class="acts">
       <button class="btn ${isFav?'on':''}" id="fav" aria-pressed="${isFav}">${isFav?'★ Guardado':'☆ Guardar'}</button>
+      <a class="btn" href="https://translate.google.com/translate?sl=en&tl=es&u=${encodeURIComponent(BASE+'/w/'+slug(real))}" target="_blank" rel="noopener">Traducir</a>
       <a class="btn" href="${BASE}/w/${slug(real)}" target="_blank" rel="noopener">Wiki</a></div></div>
       <article></article>`;
     $('article').append(...doc.body.childNodes);
