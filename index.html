@@ -49,6 +49,33 @@ article .infobox{float:none;width:100%!important;margin:0 0 14px}
 article ul,article ol{padding-left:22px}
 .skeleton{height:14px;margin:14px 0;border-radius:6px;background:var(--surface)}
 @media (prefers-reduced-motion:no-preference){.skeleton{animation:p 1.2s ease-in-out infinite alternate}@keyframes p{to{opacity:.4}}}
+
+html,body{overflow-x:hidden}
+article{font-size:16px;line-height:1.65}
+article img,article video,article iframe,article div,article figure,article pre{max-width:100%}
+article img{height:auto;vertical-align:middle;border-radius:4px}
+article p{margin:.7em 0}
+article figure,article .thumb{margin:14px 0;text-align:center}
+article figcaption,article .thumbcaption{font-size:13px;color:var(--muted)}
+article ul.gallery{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+article .gallerybox{margin:0;text-align:center;font-size:13px;color:var(--muted)}
+article .gallerybox>div,article .gallerybox .thumb{width:auto!important;height:auto!important}
+article pre{overflow-x:auto;background:var(--surface);padding:10px;border-radius:8px;font-size:13px}
+article table{width:auto}
+article .infobox{width:100%}
+article .infobox td,article .infobox th{padding:7px 9px}
+article img:not([data-icon]){cursor:zoom-in}
+#lb{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.94);display:none;align-items:center;justify-content:center;overflow:auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#lb.on{display:flex}
+#lb img{max-width:100%;max-height:100%;touch-action:pinch-zoom;background:#fff1}
+#lbx{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px}
+@media (max-width:480px){
+  main{padding:12px 12px 28px}
+  .top{flex-direction:column;gap:10px}
+  .top h1{font-size:25px}
+  .acts{width:100%}
+  .acts .btn{flex:1;text-align:center;padding:10px 6px}
+}
 </style>
 </head>
 <body>
@@ -166,10 +193,18 @@ async function showPage(title){
     const p=d.parse, real=p.title;
     const doc=new DOMParser().parseFromString(p.text,'text/html');
     doc.querySelectorAll('script,style,.mw-editsection,.navbox,.noprint,.mw-empty-elt,#toc,.toc').forEach(n=>n.remove());
+    // Quita estilos fijos de la wiki (anchos, colores) para que se adapte al teléfono
+    doc.querySelectorAll('[style]').forEach(n=>{
+      if(/display\s*:\s*none|visibility\s*:\s*hidden/i.test(n.getAttribute('style')||'')) n.remove();
+    });
+    doc.querySelectorAll('[style],[bgcolor],[color]').forEach(n=>{['style','bgcolor','color'].forEach(a=>n.removeAttribute(a))});
+    doc.querySelectorAll('table,tr,td,th,div').forEach(n=>{['width','height'].forEach(a=>n.removeAttribute(a))});
+    doc.querySelectorAll('a[href^="/w/File:"]').forEach(a=>{if(a.querySelector('img'))a.removeAttribute('href')});
     doc.querySelectorAll('img').forEach(i=>{
       let s=i.getAttribute('src')||'';
       if(s.startsWith('//')) s='https:'+s; else if(s.startsWith('/')) s=BASE+s;
       i.src=s; i.removeAttribute('srcset'); i.loading='lazy';
+      if(+i.getAttribute('width')<60) i.dataset.icon='1';
     });
     doc.querySelectorAll('a').forEach(a=>{
       const h=a.getAttribute('href')||'';
@@ -211,6 +246,29 @@ document.addEventListener('click',e=>{
   if(!el) return;
   e.preventDefault();
   location.hash='#/'+slug(el.dataset.page);
+});
+const lb=document.createElement('div');
+lb.id='lb';
+lb.innerHTML='<button class="btn" id="lbx">Cerrar</button><img alt="">';
+document.body.append(lb);
+const lbImg=lb.querySelector('img');
+const closeLb=()=>lb.classList.remove('on');
+lb.addEventListener('click',e=>{if(e.target!==lbImg)closeLb()});
+addEventListener('keydown',e=>{if(e.key==='Escape')closeLb()});
+function original(src){
+  try{
+    const u=new URL(src);
+    const m=u.pathname.match(/^\/images\/thumb\/(.+?)\/\d+px-[^/]+$/);
+    return m?u.origin+'/images/'+m[1]:src;
+  }catch{return src}
+}
+document.addEventListener('click',e=>{
+  const i=e.target.closest('article img');
+  if(!i||i.closest('[data-page]')||i.dataset.icon) return;
+  if(Math.max(i.naturalWidth,i.width)<60) return;
+  lbImg.onerror=()=>{lbImg.onerror=null;lbImg.src=i.currentSrc||i.src};
+  lbImg.src=original(i.currentSrc||i.src);
+  lb.classList.add('on');
 });
 function route(){
   const m=location.hash.match(/^#\/(.+)/);

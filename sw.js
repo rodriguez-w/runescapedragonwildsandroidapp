@@ -1,4 +1,4 @@
-const VERSION='dw-v2';
+const VERSION='dw-v3';
 const SHELL=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL)));
