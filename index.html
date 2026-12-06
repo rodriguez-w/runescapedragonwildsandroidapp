@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14181a">
+<title>Dragonwilds Wiki</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#14181a;--surface:#1e2427;--line:#2d363a;--text:#e6e1d3;--muted:#8c968f;--ember:#e08a3c;--link:#8fc1d4;
+--serif:"Iowan Old Style","Palatino Linotype",Georgia,serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 var(--sans);padding-bottom:env(safe-area-inset-bottom)}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+.bar{display:flex;gap:8px;align-items:center;max-width:760px;margin:0 auto}
+.brand{font:700 18px var(--serif);color:var(--ember);background:none;border:0;padding:6px 4px;cursor:pointer}
+#q{flex:1;min-width:0;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#q:focus{outline:2px solid var(--ember);outline-offset:1px}
+main{max-width:760px;margin:0 auto;padding:14px}
+h2.sec{font:600 15px var(--sans);color:var(--muted);margin:22px 0 8px}
+.list{list-style:none;margin:0;padding:0}
+.list li{border-bottom:1px solid var(--line)}
+.item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;color:var(--text);font:inherit;padding:10px 2px;cursor:pointer}
+.item img,.item .ph{width:40px;height:40px;border-radius:8px;object-fit:contain;background:var(--surface);flex:none}
+.item span{overflow:hidden;text-overflow:ellipsis}
+.msg{color:var(--muted);padding:18px 2px}
+.msg.err{color:#e8806a}
+.top{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;margin-bottom:6px}
+.top h1{font:700 28px/1.2 var(--serif);margin:0}
+.acts{display:flex;gap:6px;flex:none}
+.btn{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 11px;font:inherit;font-size:14px;cursor:pointer;text-decoration:none}
+.btn.on{color:var(--ember);border-color:var(--ember)}
+article{overflow-wrap:anywhere}
+article a{color:var(--link)}
+article h2,article h3{font-family:var(--serif);margin:1.4em 0 .4em;border-bottom:1px solid var(--line);padding-bottom:4px}
+article img{max-width:100%;height:auto}
+.scroll{overflow-x:auto;margin:12px 0}
+article table{border-collapse:collapse;font-size:14px}
+article th,article td{border:1px solid var(--line);padding:5px 8px;vertical-align:top}
+article th{background:var(--surface)}
+article .infobox{float:none;width:100%!important;margin:0 0 14px}
+article ul,article ol{padding-left:22px}
+.skeleton{height:14px;margin:14px 0;border-radius:6px;background:var(--surface)}
+@media (prefers-reduced-motion:no-preference){.skeleton{animation:p 1.2s ease-in-out infinite alternate}@keyframes p{to{opacity:.4}}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <button class="brand" id="home" aria-label="Inicio">Dragonwilds</button>
+  <input id="q" type="search" placeholder="Buscar en la wiki" autocomplete="off" autocapitalize="off" enterkeyhint="search" aria-label="Buscar">
+</div></header>
+<main id="view"></main>
+<script>
+const BASE='https://dragonwilds.runescape.wiki';
+const API=BASE+'/api.php';
+const $=s=>document.querySelector(s);
+const view=$('#view'), q=$('#q');
+const store={
+  get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},
+  set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
+};
+let favs=store.get('favs',[]), recents=store.get('recents',[]);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const slug=t=>encodeURIComponent(t.replace(/ /g,'_'));
+
+async function api(params){
+  const u=new URL(API);
+  Object.entries({format:'json',formatversion:'2',origin:'*',...params}).forEach(([k,v])=>u.searchParams.set(k,v));
+  const r=await fetch(u);
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  return r.json();
+}
+
+/* ---------- Búsqueda ---------- */
+async function search(text){
+  const common={action:'query',prop:'pageimages',piprop:'thumbnail',pithumbsize:'80',redirects:'1'};
+  const [a,b]=await Promise.allSettled([
+    api({...common,generator:'prefixsearch',gpssearch:text,gpslimit:'8'}),
+    api({...common,generator:'search',gsrsearch:text,gsrlimit:'12'})
+  ]);
+  const seen=new Map();
+  for(const r of [a,b]){
+    if(r.status!=='fulfilled') continue;
+    const pages=(r.value.query?.pages||[]).slice().sort((x,y)=>(x.index||0)-(y.index||0));
+    for(const p of pages) if(!seen.has(p.title)) seen.set(p.title,p);
+  }
+  if(a.status==='rejected'&&b.status==='rejected') throw a.reason;
+  return [...seen.values()];
+}
+function itemHTML(title,thumb){
+  const img=thumb?`<img src="${esc(thumb)}" alt="" loading="lazy">`:'<div class="ph"></div>';
+  return `<li><button class="item" data-page="${esc(title)}">${img}<span>${esc(title)}</span></button></li>`;
+}
+let timer, seq=0;
+q.addEventListener('input',()=>{
+  clearTimeout(timer);
+  const text=q.value.trim();
+  if(!text){showHome();return}
+  timer=setTimeout(async()=>{
+    const my=++seq;
+    view.innerHTML='<p class="msg">Buscando…</p>';
+    try{
+      const res=await search(text);
+      if(my!==seq) return;
+      view.innerHTML=res.length
+        ?`<ul class="list">${res.map(p=>itemHTML(p.title,p.thumbnail?.source)).join('')}</ul>`
+        :'<p class="msg">Sin resultados. Prueba con otra palabra (la wiki está en inglés).</p>';
+    }catch(e){
+      if(my===seq) view.innerHTML='<p class="msg err">No se pudo buscar. Revisa tu conexión.</p>';
+    }
+  },250);
+});
+q.addEventListener('keydown',e=>{if(e.key==='Enter')q.blur()});
+
+/* ---------- Inicio ---------- */
+function showHome(){
+  document.title='Dragonwilds Wiki';
+  const block=(t,arr)=>arr.length?`<h2 class="sec">${t}</h2><ul class="list">${arr.map(x=>itemHTML(x)).join('')}</ul>`:'';
+  view.innerHTML=block('Favoritos',favs)+block('Recientes',recents)
+    ||'<p class="msg">Escribe arriba para buscar objetos, monstruos, misiones o habilidades.</p>';
+}
+$('#home').onclick=()=>{q.value='';location.hash='';showHome();scrollTo(0,0)};
+
+/* ---------- Página ---------- */
+async function showPage(title){
+  view.innerHTML='<div class="skeleton" style="width:60%;height:28px"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton" style="width:80%"></div>';
+  try{
+    const d=await api({action:'parse',page:title,prop:'text|displaytitle',redirects:'1',disableeditsection:'1',disabletoc:'1'});
+    if(d.error) throw new Error(d.error.info);
+    const p=d.parse, real=p.title;
+    const doc=new DOMParser().parseFromString(p.text,'text/html');
+    doc.querySelectorAll('script,style,.mw-editsection,.navbox,.noprint,.mw-empty-elt,#toc,.toc').forEach(n=>n.remove());
+    doc.querySelectorAll('img').forEach(i=>{
+      let s=i.getAttribute('src')||'';
+      if(s.startsWith('//')) s='https:'+s; else if(s.startsWith('/')) s=BASE+s;
+      i.src=s; i.removeAttribute('srcset'); i.loading='lazy';
+    });
+    doc.querySelectorAll('a').forEach(a=>{
+      const h=a.getAttribute('href')||'';
+      if(h.startsWith('#')) return;
+      if(h.startsWith('/w/')&&!/^\/w\/(File|Special|Category):/i.test(h)&&!h.includes('redlink=1')){
+        a.dataset.page=decodeURIComponent(h.slice(3).split('#')[0]).replace(/_/g,' ');
+        a.removeAttribute('href'); a.style.cursor='pointer';
+      }else if(h.startsWith('/')||/^https?:/.test(h)){
+        a.href=h.startsWith('/')?BASE+h:h; a.target='_blank'; a.rel='noopener';
+      }else a.removeAttribute('href');
+    });
+    doc.querySelectorAll('table').forEach(t=>{const w=doc.createElement('div');w.className='scroll';t.replaceWith(w);w.appendChild(t)});
+    const isFav=favs.includes(real);
+    view.innerHTML=`<div class="top"><h1>${esc(real)}</h1><div class="acts">
+      <button class="btn ${isFav?'on':''}" id="fav" aria-pressed="${isFav}">${isFav?'★ Guardado':'☆ Guardar'}</button>
+      <a class="btn" href="${BASE}/w/${slug(real)}" target="_blank" rel="noopener">Wiki</a></div></div>
+      <article></article>`;
+    $('article').append(...doc.body.childNodes);
+    $('#fav').onclick=e=>{
+      favs=favs.includes(real)?favs.filter(x=>x!==real):[real,...favs];
+      store.set('favs',favs);
+      const on=favs.includes(real);
+      e.target.textContent=on?'★ Guardado':'☆ Guardar';
+      e.target.classList.toggle('on',on); e.target.setAttribute('aria-pressed',on);
+    };
+    document.title=real+' · Dragonwilds';
+    recents=[real,...recents.filter(x=>x!==real)].slice(0,20);
+    store.set('recents',recents);
+    scrollTo(0,0);
+  }catch(e){
+    view.innerHTML='<p class="msg err">No se pudo cargar la página. Si estás sin conexión, solo están disponibles las que ya abriste.</p>';
+  }
+}
+
+/* ---------- Navegación ---------- */
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-page]');
+  if(!el) return;
+  e.preventDefault();
+  location.hash='#/'+slug(el.dataset.page);
+});
+function route(){
+  const m=location.hash.match(/^#\/(.+)/);
+  if(m){q.value='';showPage(decodeURIComponent(m[1]).replace(/_/g,' '))}
+  else if(!q.value.trim()) showHome();
+}
+addEventListener('hashchange',route);
+route();
+
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
